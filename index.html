@@ -1,0 +1,1839 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RFID Attendance System</title>
+
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+
+  <style>
+    :root {
+      --bg: #eef3f8;
+      --surface: #ffffff;
+      --soft: #f7fafc;
+      --ink: #172033;
+      --muted: #667085;
+      --line: #d9e2ec;
+      --brand: #1f6feb;
+      --brand-dark: #174ea6;
+      --green: #0f9f6e;
+      --red: #d94835;
+      --amber: #b7791f;
+      --shadow: 0 18px 40px rgba(23, 32, 51, 0.09);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      background: var(--bg);
+      font-family: "Segoe UI", Arial, sans-serif;
+    }
+
+    .launch-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+      padding: 24px;
+      background: linear-gradient(135deg, #152238 0%, #1f6feb 100%);
+      color: #ffffff;
+      opacity: 1;
+      transition: opacity 0.35s ease;
+    }
+
+    .launch-screen.closing {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .launch-card {
+      width: min(520px, 100%);
+      padding: 34px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.22);
+    }
+
+    .launch-card h1 {
+      margin-bottom: 12px;
+      color: #ffffff;
+    }
+
+    .launch-card p {
+      margin: 0 0 24px;
+      color: #d9e7ff;
+      line-height: 1.6;
+    }
+
+    .launch-btn {
+      min-width: 180px;
+      border: 0;
+      padding: 12px 18px;
+      border-radius: 8px;
+      color: #174ea6;
+      background: #ffffff;
+      cursor: pointer;
+      font-weight: 800;
+    }
+
+    .launch-btn:hover {
+      background: #eef5ff;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 270px 1fr;
+      min-height: 100vh;
+      opacity: 1;
+      transition: opacity 0.35s ease;
+    }
+
+    .app.starting {
+      opacity: 0;
+    }
+
+    .sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      padding: 24px 18px;
+      color: #ffffff;
+      background: #152238;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 6px 26px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      border-radius: 8px;
+      background: #2d7df0;
+      font-size: 22px;
+      font-weight: 800;
+    }
+
+    .brand small {
+      display: block;
+      margin-top: 2px;
+      color: #b9c5d6;
+      font-size: 12px;
+    }
+
+    .nav {
+      display: grid;
+      gap: 8px;
+      margin-top: 26px;
+    }
+
+    .nav-title {
+      margin: 16px 10px 6px;
+      color: #8fa1bb;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .nav button {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      border: 0;
+      border-radius: 8px;
+      color: #d7dfeb;
+      background: transparent;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 700;
+      text-align: left;
+    }
+
+    .nav button span {
+      display: inline-grid;
+      place-items: center;
+      min-width: 34px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .nav button.active,
+    .nav button:hover {
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .main {
+      min-width: 0;
+      padding: 28px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 18px;
+      margin-bottom: 24px;
+    }
+
+    .menu-btn {
+      display: none;
+      min-width: 56px;
+      min-height: 42px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: var(--ink);
+      background: var(--surface);
+      cursor: pointer;
+      font-weight: 800;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(26px, 4vw, 38px);
+      line-height: 1.1;
+      letter-spacing: 0;
+    }
+
+    .subhead {
+      margin: 8px 0 0;
+      color: var(--muted);
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 38px;
+      padding: 8px 12px;
+      border: 1px solid #bfe8d7;
+      border-radius: 999px;
+      color: #08734f;
+      background: #ecfff7;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .pulse {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 0 5px rgba(15, 159, 110, 0.12);
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .stat-card {
+      min-height: 120px;
+      padding: 20px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+
+    .stat-label {
+      margin: 0 0 12px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .stat-value {
+      font-size: 40px;
+      line-height: 1;
+      font-weight: 800;
+    }
+
+    .stat-card.total .stat-value { color: var(--brand); }
+    .stat-card.entry .stat-value { color: var(--green); }
+    .stat-card.exit .stat-value { color: var(--red); }
+
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: minmax(180px, 1fr) 170px 170px;
+      gap: 12px;
+      align-items: end;
+      padding: 16px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .controls.compact {
+      grid-template-columns: minmax(180px, 1fr) 170px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      align-items: end;
+      padding: 16px;
+      border-bottom: 1px solid var(--line);
+      background: var(--soft);
+    }
+
+    label {
+      display: grid;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    input,
+    select,
+    button {
+      min-height: 42px;
+      border-radius: 8px;
+      font: inherit;
+    }
+
+    input,
+    select {
+      width: 100%;
+      border: 1px solid var(--line);
+      padding: 10px 12px;
+      color: var(--ink);
+      background: var(--soft);
+      outline: none;
+    }
+
+    input:focus,
+    select:focus {
+      border-color: var(--brand);
+      box-shadow: 0 0 0 3px rgba(31, 111, 235, 0.14);
+    }
+
+    .action-btn {
+      border: 0;
+      padding: 10px 16px;
+      color: #ffffff;
+      background: var(--brand);
+      cursor: pointer;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .action-btn:hover {
+      background: var(--brand-dark);
+    }
+
+    .view {
+      display: none;
+    }
+
+    .view.active {
+      display: block;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      min-width: 760px;
+      border-collapse: collapse;
+    }
+
+    th,
+    td {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: middle;
+    }
+
+    th {
+      color: var(--muted);
+      background: var(--soft);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    tbody tr:hover {
+      background: #f8fbff;
+    }
+
+    .uid {
+      color: #344054;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 13px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 78px;
+      min-height: 28px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .present,
+    .entryText {
+      color: #08734f;
+      background: #e8fbf3;
+    }
+
+    .absent,
+    .exitText {
+      color: #ad2b1b;
+      background: #fff0ed;
+    }
+
+    .blank {
+      color: #667085;
+      background: #eef2f6;
+    }
+
+    .lateText {
+      color: #8a4b00;
+      background: #fff4d6;
+    }
+
+    .okText {
+      color: #344054;
+      background: #eef2f6;
+    }
+
+    .meal-time {
+      display: block;
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .graph-panel {
+      margin-bottom: 18px;
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+
+    .stack {
+      display: grid;
+      gap: 18px;
+    }
+
+    .section-title {
+      margin: 0 0 12px;
+      font-size: 20px;
+    }
+
+    .graph-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .graph-head h2 {
+      margin: 0;
+      font-size: 20px;
+    }
+
+    .graph-head p {
+      margin: 4px 0 0;
+      color: var(--muted);
+    }
+
+    .chart {
+      display: grid;
+      gap: 14px;
+    }
+
+    .chart-row {
+      display: grid;
+      grid-template-columns: 110px 1fr;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .chart-date {
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .bar-group {
+      display: grid;
+      gap: 7px;
+    }
+
+    .bar-line {
+      display: grid;
+      grid-template-columns: 82px 1fr 34px;
+      gap: 8px;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .bar-track {
+      overflow: hidden;
+      height: 12px;
+      border-radius: 999px;
+      background: #e8eef5;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: inherit;
+      background: var(--brand);
+    }
+
+    .bar-fill.breakfast { background: var(--green); }
+    .bar-fill.lunch { background: var(--brand); }
+    .bar-fill.dinner { background: var(--amber); }
+
+    .empty-state {
+      padding: 34px 16px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .report-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      padding: 16px;
+    }
+
+    .analytics-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+      padding: 16px;
+      border-top: 1px solid var(--line);
+    }
+
+    .analytics-card {
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--soft);
+    }
+
+    .analytics-card strong {
+      display: block;
+      margin-top: 8px;
+      font-size: 28px;
+    }
+
+    .report-card {
+      display: grid;
+      gap: 12px;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--soft);
+    }
+
+    .report-fields {
+      display: grid;
+      gap: 10px;
+    }
+
+    .report-card h3 {
+      margin: 0;
+      font-size: 18px;
+    }
+
+    .report-card p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .overlay {
+      display: none;
+    }
+
+    @media (max-width: 980px) {
+      .app {
+        grid-template-columns: 1fr;
+      }
+
+      .sidebar {
+        position: fixed;
+        z-index: 20;
+        left: -290px;
+        width: 270px;
+        transition: left 0.25s ease;
+      }
+
+      .sidebar.active {
+        left: 0;
+      }
+
+      .overlay.active {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        background: rgba(21, 34, 56, 0.45);
+      }
+
+      .menu-btn {
+        display: inline-block;
+      }
+
+      .stats,
+      .controls,
+      .controls.compact,
+      .form-grid,
+      .report-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .analytics-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .action-btn {
+        width: 100%;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .main {
+        padding: 18px;
+      }
+
+      .topbar {
+        flex-wrap: wrap;
+      }
+
+      .live-pill {
+        width: 100%;
+        justify-content: center;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <section class="launch-screen" id="launchScreen">
+    <div class="launch-card">
+      <h1>RFID Attendance System</h1>
+      <p>Open the live hostel and mess attendance dashboard when you are ready to view records, analytics, reports, and student details.</p>
+      <button class="launch-btn" type="button" onclick="openDashboard()">Open Dashboard</button>
+    </div>
+  </section>
+
+  <div class="overlay" id="overlay" onclick="toggleMenu()"></div>
+
+  <div class="app hidden starting" id="dashboardApp">
+    <aside class="sidebar" id="sidebar" aria-label="Sidebar navigation">
+      <div class="brand">
+        <div class="brand-mark">R</div>
+        <div>
+          <strong>RFID System</strong>
+          <small>Hostel and Mess</small>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="Dashboard sections">
+        <div class="nav-title">Attendance</div>
+        <button class="active" type="button" data-view="hostel"><span>H</span> Hostel Attendance</button>
+        <button type="button" data-view="mess"><span>M</span> Mess Attendance</button>
+
+        <div class="nav-title">Management</div>
+        <button type="button" data-view="analytics"><span>AN</span> Analytics</button>
+        <button type="button" data-view="reports"><span>CSV</span> Report Download</button>
+        <button type="button" data-view="students"><span>ID</span> Student Details</button>
+      </nav>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="menu-btn" type="button" onclick="toggleMenu()" aria-label="Open menu">Menu</button>
+        <div>
+          <h1 id="pageTitle">Hostel Attendance</h1>
+          <p class="subhead" id="pageSubtitle">Entry and exit logs from the hostel RFID reader.</p>
+        </div>
+        <div class="live-pill"><span class="pulse"></span> Live Firebase</div>
+      </header>
+
+      <section class="stats" aria-label="Summary">
+        <article class="stat-card total">
+          <p class="stat-label" id="statOneLabel">Total Logs</p>
+          <div class="stat-value" id="statOne">0</div>
+        </article>
+        <article class="stat-card entry">
+          <p class="stat-label" id="statTwoLabel">Entries</p>
+          <div class="stat-value" id="statTwo">0</div>
+        </article>
+        <article class="stat-card exit">
+          <p class="stat-label" id="statThreeLabel">Exits</p>
+          <div class="stat-value" id="statThree">0</div>
+        </article>
+      </section>
+
+      <section class="view active" id="hostelView">
+        <div class="panel">
+          <div class="controls">
+            <label>
+              Student
+              <input type="text" id="hostelSearch" placeholder="Search name or UID">
+            </label>
+            <label>
+              Date
+              <input type="date" id="hostelDate">
+            </label>
+            <label>
+              Days
+              <select id="hostelDays">
+                <option value="all">All days</option>
+                <option value="today">Today</option>
+                <option value="7">Last 7 days</option>
+                <option value="30">Last 30 days</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>UID</th>
+                  <th>Date</th>
+                  <th>Time</th>
+                  <th>Status</th>
+                  <th>Alert</th>
+                </tr>
+              </thead>
+              <tbody id="hostelTable"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel" style="margin-top: 18px;">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Absent Student</th>
+                  <th>UID</th>
+                  <th>Room No</th>
+                  <th>Date</th>
+                </tr>
+              </thead>
+              <tbody id="hostelAbsentTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="messView">
+        <div class="stack">
+          <div class="graph-panel">
+            <div class="graph-head">
+              <div>
+                <h2>Meal Graph</h2>
+                <p>Daily count of students who ate breakfast, lunch, and dinner.</p>
+              </div>
+            </div>
+            <div class="chart" id="messChart"></div>
+          </div>
+
+          <div class="panel">
+            <div class="controls compact">
+              <label>
+                Student
+                <input type="text" id="messSearch" placeholder="Search student name or UID">
+              </label>
+              <label>
+                Date
+                <input type="date" id="messDate">
+              </label>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Student</th>
+                    <th>UID</th>
+                    <th>Breakfast</th>
+                    <th>Lunch</th>
+                    <th>Dinner</th>
+                  </tr>
+                </thead>
+                <tbody id="messTable"></tbody>
+              </table>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <section class="view" id="analyticsView">
+        <div class="panel">
+          <div class="controls compact">
+            <label>
+              Period
+              <select id="analyticsPeriod">
+                <option value="daily">Daily</option>
+                <option value="weekly">Weekly</option>
+                <option value="monthly">Monthly</option>
+              </select>
+            </label>
+            <label>
+              Date
+              <input type="date" id="analyticsDate">
+            </label>
+          </div>
+          <div class="analytics-grid">
+            <div class="analytics-card">Hostel Entries<strong id="analyticsEntries">0</strong></div>
+            <div class="analytics-card">Late Entries<strong id="analyticsLate">0</strong></div>
+            <div class="analytics-card">Absent Students<strong id="analyticsAbsent">0</strong></div>
+            <div class="analytics-card">Meals Taken<strong id="analyticsMeals">0</strong></div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Hostel Entries</th>
+                  <th>Late Entries</th>
+                  <th>Absent Days</th>
+                  <th>Meals Taken</th>
+                </tr>
+              </thead>
+              <tbody id="analyticsTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="reportsView">
+        <div class="panel">
+          <div class="report-grid">
+            <article class="report-card">
+              <h3>Hostel Logs</h3>
+              <p>Download hostel logs for one student, one date, or all records.</p>
+              <div class="report-fields">
+                <label>
+                  Student
+                  <input type="text" id="reportHostelSearch" placeholder="Name or UID">
+                </label>
+                <label>
+                  Date
+                  <input type="date" id="reportHostelDate">
+                </label>
+                <label>
+                  Status
+                  <select id="reportHostelStatus">
+                    <option value="all">Entry and exit</option>
+                    <option value="ENTRY">Entry only</option>
+                    <option value="EXIT">Exit only</option>
+                  </select>
+                </label>
+              </div>
+              <button class="action-btn" type="button" onclick="downloadHostelCSV('report')">Download Hostel CSV</button>
+            </article>
+            <article class="report-card">
+              <h3>Mess Attendance</h3>
+              <p>Download meal attendance for a specific student and day.</p>
+              <div class="report-fields">
+                <label>
+                  Student
+                  <input type="text" id="reportMessSearch" placeholder="Name or UID">
+                </label>
+                <label>
+                  Date
+                  <input type="date" id="reportMessDate">
+                </label>
+              </div>
+              <button class="action-btn" type="button" onclick="downloadMessCSV('report')">Download Mess CSV</button>
+            </article>
+            <article class="report-card">
+              <h3>Student Details</h3>
+              <p>Download one student profile or the full student list.</p>
+              <div class="report-fields">
+                <label>
+                  Student
+                  <input type="text" id="reportStudentSearch" placeholder="Name, UID, room, or mobile">
+                </label>
+              </div>
+              <button class="action-btn" type="button" onclick="downloadStudentsCSV('report')">Download Students CSV</button>
+            </article>
+            <article class="report-card">
+              <h3>Analytics Report</h3>
+              <p>Download daily, weekly, or monthly hostel absence, late entry, and meal count summary.</p>
+              <div class="report-fields">
+                <label>
+                  Period
+                  <select id="reportAnalyticsPeriod">
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                  </select>
+                </label>
+                <label>
+                  Date
+                  <input type="date" id="reportAnalyticsDate">
+                </label>
+              </div>
+              <button class="action-btn" type="button" onclick="downloadAnalyticsCSV()">Download Analytics CSV</button>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="studentsView">
+        <div class="panel">
+          <form class="form-grid" id="studentForm">
+            <label>
+              Name
+              <input type="text" id="studentNameInput" placeholder="Student name" required>
+            </label>
+            <label>
+              UID
+              <input type="text" id="studentUidInput" placeholder="RFID UID" required>
+            </label>
+            <label>
+              Room No
+              <input type="text" id="studentRoomInput" placeholder="Hostel room">
+            </label>
+            <label>
+              Mobile No
+              <input type="tel" id="studentMobileInput" placeholder="Mobile number">
+            </label>
+            <label>
+              Department
+              <input type="text" id="studentDepartmentInput" placeholder="Department">
+            </label>
+            <label>
+              Year
+              <input type="text" id="studentYearInput" placeholder="Year">
+            </label>
+            <button class="action-btn" type="submit">Add Student</button>
+          </form>
+
+          <div class="controls compact">
+            <label>
+              Student
+              <input type="text" id="studentSearch" placeholder="Search name or UID">
+            </label>
+            <label>
+              Sort
+              <select id="studentSort">
+                <option value="name">Name</option>
+                <option value="uid">UID</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>UID</th>
+                  <th>Room No</th>
+                  <th>Mobile No</th>
+                  <th>Department</th>
+                  <th>Year</th>
+                </tr>
+              </thead>
+              <tbody id="studentsTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyBm1eg6SGiTMuLf9D-K-P0AMyFewOZnQLY",
+      authDomain: "attendance-system-995c2.firebaseapp.com",
+      databaseURL: "https://attendance-system-995c2-default-rtdb.firebaseio.com",
+      projectId: "attendance-system-995c2"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    const baseStudents = [
+      { name: "Aniket Kumar", uid: "CB408E2", roomNo: "205", mobileNo: "6205679562", department: "CSE", year: "23-26" },
+      { name: "Rahul Kumar", uid: "DBD0D65", roomNo: "210", mobileNo: "8956758694", department: "ME", year: "23-26" }
+    ];
+
+    const meals = ["Breakfast", "Lunch", "Dinner"];
+    const mealWindows = {
+      Breakfast: { start: 6, end: 11 },
+      Lunch: { start: 11, end: 17 },
+      Dinner: { start: 17, end: 23 }
+    };
+    const hostelLastEntryHour = 20;
+
+    const titles = {
+      hostel: ["Hostel Attendance", "Entry and exit logs from the hostel RFID reader."],
+      mess: ["Mess Attendance", "Date wise breakfast, lunch, and dinner attendance."],
+      analytics: ["Analytics", "Daily, weekly, and monthly hostel and mess summaries."],
+      reports: ["Report Download", "Export hostel logs, mess meals, and student details."],
+      students: ["Student Details", "Student profile records for RFID cards and hostel allocation."]
+    };
+
+    let activeView = "hostel";
+    let hostelData = {};
+    let messData = {};
+    let studentData = {};
+
+    function openDashboard() {
+      const launchScreen = document.getElementById("launchScreen");
+      const dashboardApp = document.getElementById("dashboardApp");
+
+      launchScreen.classList.add("closing");
+      dashboardApp.classList.remove("hidden");
+      renderAll();
+
+      window.requestAnimationFrame(() => {
+        dashboardApp.classList.remove("starting");
+      });
+
+      window.setTimeout(() => {
+        launchScreen.classList.add("hidden");
+      }, 360);
+    }
+
+    function toggleMenu() {
+      document.getElementById("sidebar").classList.toggle("active");
+      document.getElementById("overlay").classList.toggle("active");
+    }
+
+    db.ref("attendance").on("value", (snapshot) => {
+      hostelData = snapshot.val() || {};
+      renderAll();
+    });
+
+    db.ref("mess").on("value", (snapshot) => {
+      messData = snapshot.val() || {};
+      setDefaultMessDate();
+      renderAll();
+    });
+
+    db.ref("students").on("value", (snapshot) => {
+      studentData = snapshot.val() || {};
+      renderAll();
+    });
+
+    document.querySelectorAll(".nav button").forEach((button) => {
+      button.addEventListener("click", () => {
+        activeView = button.dataset.view;
+        document.querySelectorAll(".nav button").forEach((item) => item.classList.remove("active"));
+        button.classList.add("active");
+        renderAll();
+
+        if (window.innerWidth <= 980) {
+          toggleMenu();
+        }
+      });
+    });
+
+    [
+      "hostelSearch",
+      "hostelDate",
+      "hostelDays",
+      "messSearch",
+      "messDate",
+      "analyticsPeriod",
+      "analyticsDate",
+      "studentSearch",
+      "studentSort",
+      "reportHostelSearch",
+      "reportHostelDate",
+      "reportHostelStatus",
+      "reportMessSearch",
+      "reportMessDate",
+      "reportStudentSearch",
+      "reportAnalyticsPeriod",
+      "reportAnalyticsDate"
+    ]
+      .forEach((id) => document.getElementById(id).addEventListener("input", renderAll));
+
+    document.getElementById("studentForm").addEventListener("submit", (event) => {
+      event.preventDefault();
+      addStudent();
+    });
+
+    document.getElementById("hostelDays").addEventListener("change", () => {
+      if (document.getElementById("hostelDays").value !== "all") {
+        document.getElementById("hostelDate").value = "";
+      }
+      renderAll();
+    });
+
+    document.getElementById("hostelDate").addEventListener("change", () => {
+      if (document.getElementById("hostelDate").value) {
+        document.getElementById("hostelDays").value = "all";
+      }
+      renderAll();
+    });
+
+    function normalizeStatus(value) {
+      return String(value || "").trim().toUpperCase();
+    }
+
+    function dateFromTime(value) {
+      return String(value || "").substring(0, 10);
+    }
+
+    function localDateString(date) {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, "0");
+      const day = String(date.getDate()).padStart(2, "0");
+      return `${year}-${month}-${day}`;
+    }
+
+    function currentHour() {
+      return new Date().getHours();
+    }
+
+    function clockFromTime(value) {
+      return String(value || "").substring(11) || "-";
+    }
+
+    function hourFromTime(value) {
+      const hour = Number(String(value || "").substring(11, 13));
+      return Number.isNaN(hour) ? -1 : hour;
+    }
+
+    function isLateHostelEntry(row) {
+      return row.status === "ENTRY" && hourFromTime(row.time) >= hostelLastEntryHour;
+    }
+
+    function getHostelRows() {
+      return Object.values(hostelData || {})
+        .filter((row) => row && typeof row === "object")
+        .map((row) => ({
+          name: row.name || "-",
+          uid: row.uid || "-",
+          time: row.time || "",
+          date: dateFromTime(row.time),
+          clock: clockFromTime(row.time),
+          status: normalizeStatus(row.status),
+          late: false
+        }))
+        .map((row) => ({ ...row, late: isLateHostelEntry(row) }))
+        .sort((a, b) => String(b.time).localeCompare(String(a.time)));
+    }
+
+    function getPeriodDates(period, selectedDate) {
+      const base = selectedDate ? new Date(`${selectedDate}T00:00:00`) : new Date();
+      const dates = [];
+
+      if (period === "daily") {
+        return [localDateString(base)];
+      }
+
+      if (period === "weekly") {
+        const start = new Date(base);
+        start.setDate(base.getDate() - base.getDay());
+        for (let i = 0; i < 7; i++) {
+          const date = new Date(start);
+          date.setDate(start.getDate() + i);
+          dates.push(localDateString(date));
+        }
+        return dates;
+      }
+
+      const year = base.getFullYear();
+      const month = base.getMonth();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      for (let day = 1; day <= daysInMonth; day++) {
+        dates.push(localDateString(new Date(year, month, day)));
+      }
+      return dates;
+    }
+
+    function getStudentDailyMessSummary(student, date) {
+      const dateGroup = messData[date] || {};
+      const studentMeals = dateGroup[student.name] || {};
+      const mealCount = meals.filter((meal) => studentMeals[meal]).length;
+
+      return {
+        mealCount
+      };
+    }
+
+    function getAbsentStudentsForDate(date) {
+      const entryKeys = new Set(
+        getHostelRows()
+          .filter((row) => row.date === date && row.status === "ENTRY")
+          .map((row) => String(row.uid || row.name).toLowerCase())
+      );
+
+      return getStudents().filter((student) => {
+        const uidKey = String(student.uid || "").toLowerCase();
+        const nameKey = String(student.name || "").toLowerCase();
+        return !entryKeys.has(uidKey) && !entryKeys.has(nameKey);
+      });
+    }
+
+    function getMessDates() {
+      return Object.keys(messData || {}).sort();
+    }
+
+    function setDefaultMessDate() {
+      const input = document.getElementById("messDate");
+      const dates = getMessDates();
+
+      if (!input.value && dates.length) {
+        input.value = dates[dates.length - 1];
+      }
+    }
+
+    function getStudents() {
+      const map = new Map();
+
+      baseStudents.forEach((student) => {
+        map.set(student.name.toLowerCase(), {
+          name: student.name,
+          uid: student.uid,
+          roomNo: student.roomNo || "-",
+          mobileNo: student.mobileNo || "-",
+          department: student.department || "-",
+          year: student.year || "-"
+        });
+      });
+
+      Object.values(studentData || {}).forEach((student) => {
+        if (!student || typeof student !== "object") return;
+        const existing = findStudentByNameOrUid(map, student.name, student.uid);
+        const key = existing || String(student.name || student.uid || "").toLowerCase();
+        if (!key) return;
+
+        map.set(key, {
+          name: student.name || "-",
+          uid: student.uid || "-",
+          roomNo: student.roomNo || "-",
+          mobileNo: student.mobileNo || "-",
+          department: student.department || "-",
+          year: student.year || "-"
+        });
+      });
+
+      getHostelRows().forEach((row) => {
+        const existing = findStudentByNameOrUid(map, row.name, row.uid);
+        const key = existing || String(row.name).toLowerCase();
+        if (!map.has(key)) {
+          map.set(key, {
+            name: row.name,
+            uid: row.uid,
+            roomNo: "-",
+            mobileNo: "-",
+            department: "-",
+            year: "-"
+          });
+        }
+        if (row.uid && row.uid !== "-") map.get(key).uid = row.uid;
+      });
+
+      Object.values(messData || {}).forEach((dateGroup) => {
+        Object.values(dateGroup || {}).forEach((studentMeals) => {
+          meals.forEach((meal) => {
+            const record = studentMeals && studentMeals[meal];
+            if (!record) return;
+            const existing = findStudentByNameOrUid(map, record.name, record.uid);
+            const key = existing || String(record.name || "").toLowerCase();
+            if (!key) return;
+            if (!map.has(key)) {
+              map.set(key, {
+                name: record.name,
+                uid: record.uid || "-",
+                roomNo: "-",
+                mobileNo: "-",
+                department: "-",
+                year: "-"
+              });
+            }
+            if (record.uid) map.get(key).uid = record.uid;
+          });
+        });
+      });
+
+      return Array.from(map.values());
+    }
+
+    function findStudentByNameOrUid(map, name, uid) {
+      const targetName = String(name || "").toLowerCase();
+      const targetUid = String(uid || "").toLowerCase();
+
+      for (const [key, student] of map.entries()) {
+        if (targetName && String(student.name || "").toLowerCase() === targetName) return key;
+        if (targetUid && String(student.uid || "").toLowerCase() === targetUid) return key;
+      }
+
+      return "";
+    }
+
+    function getFilteredHostelRows(options = {}) {
+      const search = (options.search ?? document.getElementById("hostelSearch").value).trim().toLowerCase();
+      const date = options.date ?? document.getElementById("hostelDate").value;
+      const days = options.days ?? document.getElementById("hostelDays").value;
+      const statusFilter = options.status || "all";
+      const today = localDateString(new Date());
+
+      return getHostelRows().filter((row) => {
+        const haystack = `${row.name} ${row.uid}`.toLowerCase();
+        if (search && !haystack.includes(search)) return false;
+        if (date && row.date !== date) return false;
+        if (statusFilter !== "all" && row.status !== statusFilter) return false;
+        if (days === "today" && row.date !== today) return false;
+        if (days !== "all" && days !== "today") {
+          const cutoff = new Date();
+          cutoff.setDate(cutoff.getDate() - Number(days));
+          if (!row.date || row.date < localDateString(cutoff)) return false;
+        }
+        return true;
+      });
+    }
+
+    function getMessRows(options = {}) {
+      const search = (options.search ?? document.getElementById("messSearch").value).trim().toLowerCase();
+      const date = options.date ?? document.getElementById("messDate").value;
+      const dateGroup = messData[date] || {};
+
+      return getStudents()
+        .filter((student) => {
+          const haystack = `${student.name} ${student.uid}`.toLowerCase();
+          return !search || haystack.includes(search);
+        })
+        .map((student) => {
+          const studentMeals = dateGroup[student.name] || {};
+          const row = { name: student.name, uid: student.uid };
+
+          meals.forEach((meal) => {
+            row[meal] = studentMeals[meal] || null;
+          });
+
+          return row;
+        })
+        .sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    function getMealStatus(record, meal, selectedDate) {
+      if (record) return "Present";
+      if (!selectedDate) return "Blank";
+
+      const today = localDateString(new Date());
+      if (selectedDate < today) return "Absent";
+      if (selectedDate > today) return "Blank";
+
+      return currentHour() >= mealWindows[meal].end ? "Absent" : "Blank";
+    }
+
+    function getMessDailyCounts() {
+      return getMessDates().map((date) => {
+        const dateGroup = messData[date] || {};
+        const counts = { date, Breakfast: 0, Lunch: 0, Dinner: 0 };
+
+        Object.values(dateGroup).forEach((studentMeals) => {
+          meals.forEach((meal) => {
+            if (studentMeals && studentMeals[meal]) counts[meal]++;
+          });
+        });
+
+        return counts;
+      });
+    }
+
+    function renderMessChart() {
+      const chart = document.getElementById("messChart");
+      const rows = getMessDailyCounts();
+      const maxCount = Math.max(1, ...rows.flatMap((row) => meals.map((meal) => row[meal])));
+
+      chart.innerHTML = "";
+
+      rows.slice(-10).forEach((row) => {
+        const chartRow = document.createElement("div");
+        chartRow.className = "chart-row";
+        chartRow.innerHTML = `
+          <div class="chart-date"></div>
+          <div class="bar-group"></div>
+        `;
+        chartRow.querySelector(".chart-date").textContent = row.date;
+
+        const group = chartRow.querySelector(".bar-group");
+        meals.forEach((meal) => {
+          const line = document.createElement("div");
+          const width = Math.round((row[meal] / maxCount) * 100);
+          line.className = "bar-line";
+          line.innerHTML = `
+            <span></span>
+            <div class="bar-track"><div class="bar-fill ${meal.toLowerCase()}" style="width: ${width}%"></div></div>
+            <strong></strong>
+          `;
+          line.children[0].textContent = meal;
+          line.children[2].textContent = row[meal];
+          group.appendChild(line);
+        });
+
+        chart.appendChild(chartRow);
+      });
+
+      if (!rows.length) {
+        chart.innerHTML = '<div class="empty-state">No mess attendance data is available for the graph.</div>';
+      }
+    }
+
+    function statusBadge(record, meal, selectedDate) {
+      const status = getMealStatus(record, meal, selectedDate);
+
+      if (record) {
+        return `<span class="badge present">Present</span><span class="meal-time">${clockFromTime(record.time)}</span>`;
+      }
+      if (status === "Absent") {
+        return '<span class="badge absent">Absent</span>';
+      }
+      return '<span class="badge blank">Blank</span>';
+    }
+
+    function setText(id, value) {
+      document.getElementById(id).innerText = value;
+    }
+
+    function renderShell() {
+      document.querySelectorAll(".view").forEach((view) => view.classList.remove("active"));
+      document.getElementById(`${activeView}View`).classList.add("active");
+      setText("pageTitle", titles[activeView][0]);
+      setText("pageSubtitle", titles[activeView][1]);
+    }
+
+    function renderHostel() {
+      const rows = getFilteredHostelRows();
+      const table = document.getElementById("hostelTable");
+      const absentTable = document.getElementById("hostelAbsentTable");
+      const entries = rows.filter((row) => row.status === "ENTRY").length;
+      const exits = rows.filter((row) => row.status === "EXIT").length;
+      const lateEntries = rows.filter((row) => row.late).length;
+      const absentDate = document.getElementById("hostelDate").value || localDateString(new Date());
+      const absentStudents = getAbsentStudentsForDate(absentDate);
+
+      table.innerHTML = "";
+      rows.forEach((row) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td></td>
+          <td class="uid"></td>
+          <td></td>
+          <td></td>
+          <td><span class="badge ${row.status === "ENTRY" ? "entryText" : "exitText"}"></span></td>
+          <td><span class="badge ${row.late ? "lateText" : "okText"}"></span></td>
+        `;
+        tr.children[0].textContent = row.name;
+        tr.children[1].textContent = row.uid;
+        tr.children[2].textContent = row.date || "-";
+        tr.children[3].textContent = row.clock;
+        tr.querySelector(".badge").textContent = row.status || "-";
+        tr.querySelectorAll(".badge")[1].textContent = row.late ? "Late" : "OK";
+        table.appendChild(tr);
+      });
+
+      if (!rows.length) {
+        table.innerHTML = '<tr><td class="empty-state" colspan="6">No hostel logs match the selected filters.</td></tr>';
+      }
+
+      absentTable.innerHTML = "";
+      absentStudents.forEach((student) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td></td>
+          <td class="uid"></td>
+          <td></td>
+          <td></td>
+        `;
+        tr.children[0].textContent = student.name;
+        tr.children[1].textContent = student.uid || "-";
+        tr.children[2].textContent = student.roomNo || "-";
+        tr.children[3].textContent = absentDate;
+        absentTable.appendChild(tr);
+      });
+
+      if (!absentStudents.length) {
+        absentTable.innerHTML = '<tr><td class="empty-state" colspan="4">No absent students for the selected hostel date.</td></tr>';
+      }
+
+      setText("statOneLabel", "Total Logs");
+      setText("statTwoLabel", "Entries");
+      setText("statThreeLabel", "Late Entries");
+      setText("statOne", rows.length);
+      setText("statTwo", entries);
+      setText("statThree", lateEntries);
+    }
+
+    function renderMess() {
+      const rows = getMessRows();
+      const table = document.getElementById("messTable");
+      const selectedDate = document.getElementById("messDate").value;
+      let present = 0;
+      let absent = 0;
+
+      renderMessChart();
+      table.innerHTML = "";
+      rows.forEach((row) => {
+        meals.forEach((meal) => {
+          if (row[meal]) present++;
+          if (getMealStatus(row[meal], meal, selectedDate) === "Absent") absent++;
+        });
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td></td>
+          <td class="uid"></td>
+          <td>${statusBadge(row.Breakfast, "Breakfast", selectedDate)}</td>
+          <td>${statusBadge(row.Lunch, "Lunch", selectedDate)}</td>
+          <td>${statusBadge(row.Dinner, "Dinner", selectedDate)}</td>
+        `;
+        tr.children[0].textContent = row.name;
+        tr.children[1].textContent = row.uid || "-";
+        table.appendChild(tr);
+      });
+
+      if (!rows.length) {
+        table.innerHTML = '<tr><td class="empty-state" colspan="5">No students match the selected filter.</td></tr>';
+      }
+
+      setText("statOneLabel", "Students");
+      setText("statTwoLabel", "Meals Present");
+      setText("statThreeLabel", "Meals Absent");
+      setText("statOne", rows.length);
+      setText("statTwo", present);
+      setText("statThree", absent);
+    }
+
+    function getStudentDetailRows(options = {}) {
+      const search = (options.search ?? document.getElementById("studentSearch").value).trim().toLowerCase();
+      const sort = options.sort || document.getElementById("studentSort").value;
+
+      return getStudents()
+        .filter((student) => {
+          const haystack = `${student.name} ${student.uid} ${student.roomNo} ${student.mobileNo} ${student.department}`.toLowerCase();
+          return !search || haystack.includes(search);
+        })
+        .sort((a, b) => String(a[sort]).localeCompare(String(b[sort])));
+    }
+
+    function renderStudents() {
+      const rows = getStudentDetailRows();
+      const table = document.getElementById("studentsTable");
+
+      table.innerHTML = "";
+      rows.forEach((row) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td></td>
+          <td class="uid"></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+        `;
+        tr.children[0].textContent = row.name;
+        tr.children[1].textContent = row.uid;
+        tr.children[2].textContent = row.roomNo || "-";
+        tr.children[3].textContent = row.mobileNo || "-";
+        tr.children[4].textContent = row.department || "-";
+        tr.children[5].textContent = row.year || "-";
+        table.appendChild(tr);
+      });
+
+      if (!rows.length) {
+        table.innerHTML = '<tr><td class="empty-state" colspan="6">No student details found.</td></tr>';
+      }
+
+      setText("statOneLabel", "Students");
+      setText("statTwoLabel", "Rooms Listed");
+      setText("statThreeLabel", "Mobile Listed");
+      setText("statOne", rows.length);
+      setText("statTwo", rows.filter((row) => row.roomNo && row.roomNo !== "-").length);
+      setText("statThree", rows.filter((row) => row.mobileNo && row.mobileNo !== "-").length);
+    }
+
+    function renderReports() {
+      setText("statOneLabel", "Hostel Logs");
+      setText("statTwoLabel", "Mess Dates");
+      setText("statThreeLabel", "Students");
+      setText("statOne", getHostelRows().length);
+      setText("statTwo", getMessDates().length);
+      setText("statThree", getStudents().length);
+    }
+
+    function getAnalyticsRows(period, selectedDate) {
+      const dates = getPeriodDates(period, selectedDate).filter((date) => date <= localDateString(new Date()));
+      const dateSet = new Set(dates);
+      const rows = getStudents().map((student) => {
+        const studentLogs = getHostelRows().filter((row) => {
+          return dateSet.has(row.date) && (row.uid === student.uid || row.name === student.name);
+        });
+        const entryDates = new Set(studentLogs.filter((row) => row.status === "ENTRY").map((row) => row.date));
+        let mealCount = 0;
+
+        dates.forEach((date) => {
+          const summary = getStudentDailyMessSummary(student, date);
+          mealCount += summary.mealCount;
+        });
+
+        return {
+          name: student.name,
+          entries: studentLogs.filter((row) => row.status === "ENTRY").length,
+          late: studentLogs.filter((row) => row.late).length,
+          absentDays: dates.filter((date) => !entryDates.has(date)).length,
+          mealCount
+        };
+      });
+
+      return { dates, rows };
+    }
+
+    function renderAnalytics() {
+      const period = document.getElementById("analyticsPeriod").value;
+      const selectedDate = document.getElementById("analyticsDate").value || localDateString(new Date());
+      const { dates, rows } = getAnalyticsRows(period, selectedDate);
+      const table = document.getElementById("analyticsTable");
+      const totalEntries = rows.reduce((sum, row) => sum + row.entries, 0);
+      const totalLate = rows.reduce((sum, row) => sum + row.late, 0);
+      const totalAbsent = rows.reduce((sum, row) => sum + row.absentDays, 0);
+      const totalMeals = rows.reduce((sum, row) => sum + row.mealCount, 0);
+
+      table.innerHTML = "";
+      rows.forEach((row) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+        `;
+        tr.children[0].textContent = row.name;
+        tr.children[1].textContent = row.entries;
+        tr.children[2].textContent = row.late;
+        tr.children[3].textContent = row.absentDays;
+        tr.children[4].textContent = row.mealCount;
+        table.appendChild(tr);
+      });
+
+      if (!rows.length) {
+        table.innerHTML = '<tr><td class="empty-state" colspan="5">No analytics data found.</td></tr>';
+      }
+
+      setText("analyticsEntries", totalEntries);
+      setText("analyticsLate", totalLate);
+      setText("analyticsAbsent", totalAbsent);
+      setText("analyticsMeals", totalMeals);
+      setText("statOneLabel", "Period Days");
+      setText("statTwoLabel", "Late Entries");
+      setText("statThreeLabel", "Meals Taken");
+      setText("statOne", dates.length);
+      setText("statTwo", totalLate);
+      setText("statThree", totalMeals);
+    }
+
+    function renderAll() {
+      renderShell();
+      renderHostel();
+      renderMess();
+      renderStudents();
+      if (activeView === "reports") renderReports();
+      if (activeView === "hostel") renderHostel();
+      if (activeView === "mess") renderMess();
+      if (activeView === "analytics") renderAnalytics();
+      if (activeView === "students") renderStudents();
+    }
+
+    function addStudent() {
+      const student = {
+        name: document.getElementById("studentNameInput").value.trim(),
+        uid: document.getElementById("studentUidInput").value.trim().toUpperCase(),
+        roomNo: document.getElementById("studentRoomInput").value.trim() || "-",
+        mobileNo: document.getElementById("studentMobileInput").value.trim() || "-",
+        department: document.getElementById("studentDepartmentInput").value.trim() || "-",
+        year: document.getElementById("studentYearInput").value.trim() || "-"
+      };
+
+      if (!student.name || !student.uid) return;
+
+      db.ref(`students/${student.uid}`).set(student)
+        .then(() => {
+          document.getElementById("studentForm").reset();
+        })
+        .catch((error) => {
+          alert(`Student could not be saved: ${error.message}`);
+        });
+    }
+
+    function csvEscape(value) {
+      return `"${String(value || "").replaceAll('"', '""')}"`;
+    }
+
+    function downloadCSV(filename, headers, rows) {
+      const csv = [headers, ...rows]
+        .map((row) => row.map(csvEscape).join(","))
+        .join("\n");
+      const blob = new Blob([csv], { type: "text/csv" });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+
+      a.href = url;
+      a.download = filename;
+      a.click();
+      window.URL.revokeObjectURL(url);
+    }
+
+    function filePart(value, fallback) {
+      return String(value || fallback)
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+    }
+
+    function downloadHostelCSV(source = "view") {
+      const options = source === "report"
+        ? {
+            search: document.getElementById("reportHostelSearch").value,
+            date: document.getElementById("reportHostelDate").value,
+            days: "all",
+            status: document.getElementById("reportHostelStatus").value
+          }
+        : {};
+      const rows = getFilteredHostelRows(options).map((row) => [
+        row.name,
+        row.uid,
+        row.date,
+        row.clock,
+        row.status,
+        row.late ? "Late" : "OK"
+      ]);
+      const filename = source === "report"
+        ? `hostel-${filePart(options.search, "all-students")}-${filePart(options.date, "all-dates")}-${filePart(options.status, "all")}.csv`
+        : "hostel-attendance.csv";
+
+      downloadCSV(filename, ["Name", "UID", "Date", "Time", "Status", "Late Alert"], rows);
+    }
+
+    function downloadMessCSV(source = "view") {
+      const options = source === "report"
+        ? {
+            search: document.getElementById("reportMessSearch").value,
+            date: document.getElementById("reportMessDate").value
+          }
+        : {};
+      const selectedDate = options.date ?? document.getElementById("messDate").value;
+      const date = selectedDate || "all-dates";
+      const rows = getMessRows(options).map((row) => [
+        row.name,
+        row.uid,
+        getMealStatus(row.Breakfast, "Breakfast", selectedDate),
+        getMealStatus(row.Lunch, "Lunch", selectedDate),
+        getMealStatus(row.Dinner, "Dinner", selectedDate),
+        meals.filter((meal) => row[meal]).length
+      ]);
+      const filename = source === "report"
+        ? `mess-${filePart(options.search, "all-students")}-${filePart(date, "all-dates")}.csv`
+        : `mess-attendance-${date}.csv`;
+
+      downloadCSV(filename, ["Name", "UID", "Breakfast", "Lunch", "Dinner", "Meals Taken"], rows);
+    }
+
+    function downloadStudentsCSV(source = "view") {
+      const options = source === "report"
+        ? { search: document.getElementById("reportStudentSearch").value, sort: "name" }
+        : {};
+      const rows = getStudentDetailRows(options).map((row) => [
+        row.name,
+        row.uid,
+        row.roomNo,
+        row.mobileNo,
+        row.department,
+        row.year
+      ]);
+      const filename = source === "report"
+        ? `students-${filePart(options.search, "all")}.csv`
+        : "student-details.csv";
+
+      downloadCSV(filename, ["Name", "UID", "Room No", "Mobile No", "Department", "Year"], rows);
+    }
+
+    function downloadAnalyticsCSV() {
+      const period = document.getElementById("reportAnalyticsPeriod").value;
+      const selectedDate = document.getElementById("reportAnalyticsDate").value || localDateString(new Date());
+      const { dates, rows } = getAnalyticsRows(period, selectedDate);
+      const csvRows = rows.map((row) => [
+        row.name,
+        period,
+        dates[0],
+        dates[dates.length - 1],
+        row.entries,
+        row.late,
+        row.absentDays,
+        row.mealCount
+      ]);
+
+      downloadCSV(
+        `analytics-${period}-${filePart(selectedDate, "today")}.csv`,
+        ["Student", "Period", "Start Date", "End Date", "Hostel Entries", "Late Entries", "Absent Days", "Meals Taken"],
+        csvRows
+      );
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>
